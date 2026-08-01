@@ -7,9 +7,6 @@ import {
   adjustmentSchema,
   lotCreateSchema,
   lotUpdateSchema,
-  productCreateSchema,
-  productStatusSchema,
-  productUpdateSchema,
   traceEventSchema,
 } from "../catalog/catalog.validation";
 import { sellerController } from "./seller.controller";
@@ -47,35 +44,6 @@ sellerRoutes.patch(
   authorize(Role.SELLER),
   validate(sellerProfileUpdateSchema),
   sellerController.updateProfile,
-);
-
-sellerRoutes.get(
-  "/products",
-  authorize(Role.SELLER),
-  catalogController.getOwnProducts,
-);
-sellerRoutes.post(
-  "/products",
-  authorize(Role.SELLER),
-  validate(productCreateSchema),
-  catalogController.createProduct,
-);
-sellerRoutes.patch(
-  "/products/:id",
-  authorize(Role.SELLER),
-  validate(productUpdateSchema),
-  catalogController.updateProduct,
-);
-sellerRoutes.post(
-  "/products/:id/submit",
-  authorize(Role.SELLER),
-  catalogController.submitProduct,
-);
-sellerRoutes.post(
-  "/products/:id/status",
-  authorize(Role.SELLER),
-  validate(productStatusSchema),
-  catalogController.setProductStatus,
 );
 
 sellerRoutes.get("/lots", authorize(Role.SELLER), catalogController.getOwnLots);

@@ -1,5 +1,5 @@
 import status from "http-status";
-import mongoose from "mongoose";
+import mongoose, { Types } from "mongoose";
 import { ErrorCode } from "../../shared/constants/error-codes";
 import { AppError } from "../../shared/errors/app-error";
 import { getPagination } from "../../shared/utils/pagination";
@@ -49,6 +49,13 @@ const decideSeller = async (actor: IRequestUser, id: string, payload: { decision
       await profile.save({ session });
       const { users } = await getAuthCollections();
       await users.updateOne({ _id: profile.userId }, { $set: { role: payload.decision === "approved" ? Role.SELLER : Role.CUSTOMER, updatedAt: new Date() } }, { session });
+      if (payload.decision === "suspended") {
+        await Product.updateMany(
+          { sellerId: profile._id, status: "active" },
+          { $set: { status: "paused" } },
+          { session },
+        );
+      }
       await audit(actor, `seller.${payload.decision}`, "SellerProfile", String(profile._id), before, { verificationStatus: profile.verificationStatus, commissionBps: profile.commissionBps }, { reason: payload.reason, requestId }, session);
       return profile;
     });
@@ -56,15 +63,37 @@ const decideSeller = async (actor: IRequestUser, id: string, payload: { decision
 };
 
 const decideProduct = async (actor: IRequestUser, id: string, payload: { decision: string; reason: string }, requestId?: string) => {
-  const product = await Product.findById(id);
-  if (!product) throw new AppError(status.NOT_FOUND, "Product not found", ErrorCode.RESOURCE_NOT_FOUND);
-  if (product.status !== "pending") throw new AppError(status.CONFLICT, "Only pending products can be moderated", ErrorCode.INVALID_STATE_TRANSITION);
-  const before = { status: product.status, moderationNote: product.moderationNote };
-  product.status = payload.decision;
-  product.moderationNote = payload.decision === "rejected" ? payload.reason : undefined;
-  await product.save();
-  await audit(actor, `product.${payload.decision}`, "Product", String(product._id), before, { status: product.status, moderationNote: product.moderationNote }, { reason: payload.reason, requestId });
-  return product;
+  if (!Types.ObjectId.isValid(id))
+    throw new AppError(status.BAD_REQUEST, "Invalid product identifier", ErrorCode.VALIDATION_ERROR);
+  const session = await mongoose.startSession();
+  try {
+    return await session.withTransaction(async () => {
+      const product = await Product.findById(id).session(session);
+      if (!product) throw new AppError(status.NOT_FOUND, "Product not found", ErrorCode.RESOURCE_NOT_FOUND);
+      if (product.status !== "pending") throw new AppError(status.CONFLICT, "Only pending products can be moderated", ErrorCode.INVALID_STATE_TRANSITION);
+      if (
+        payload.decision === "active" &&
+        !(await SellerProfile.exists({
+          _id: product.sellerId,
+          verificationStatus: "approved",
+        }).session(session))
+      ) {
+        throw new AppError(
+          status.CONFLICT,
+          "Products from an unapproved seller cannot be activated",
+          ErrorCode.INVALID_STATE_TRANSITION,
+        );
+      }
+      const before = { status: product.status, moderationNote: product.moderationNote };
+      product.status = payload.decision;
+      product.moderationNote = payload.decision === "rejected" ? payload.reason : undefined;
+      await product.save({ session });
+      await audit(actor, `product.${payload.decision}`, "Product", String(product._id), before, { status: product.status, moderationNote: product.moderationNote }, { reason: payload.reason, requestId }, session);
+      return product;
+    });
+  } finally {
+    await session.endSession();
+  }
 };
 
 const quarantineLot = async (actor: IRequestUser, id: string, payload: { quarantined: boolean; reason: string }, requestId?: string) => {

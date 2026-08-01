@@ -10,14 +10,24 @@ import { deliveryRoutes } from "../modules/delivery/delivery.route";
 import { checkoutRoutes } from "../modules/checkout/checkout.route";
 import { orderRoutes } from "../modules/order/order.route";
 import { weightApprovalRoutes } from "../modules/fulfillment/weight-approval.route";
-import { disputeRoutes, refundRoutes, reviewRoutes } from "../modules/trust/trust.route";
+import {
+  disputeRoutes,
+  refundRoutes,
+  reviewRoutes,
+} from "../modules/trust/trust.route";
 import { paymentWebhookRoutes } from "../modules/payment/payment.route";
 import { mediaRoutes } from "../modules/media/media.route";
+import {
+  productRoutes,
+  sellerProductRoutes,
+} from "../modules/product/product.route";
 
 const router = Router();
 
 router.use("/health", healthRoutes);
 router.use("/auth", authRoutes);
+router.use("/products", productRoutes);
+router.use("/seller/products", sellerProductRoutes);
 router.use(catalogRoutes);
 router.use("/seller", sellerRoutes);
 router.use("/admin", adminRoutes);
