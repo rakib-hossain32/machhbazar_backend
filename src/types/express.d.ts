@@ -4,6 +4,7 @@ type AuthRole = (typeof Role)[keyof typeof Role];
 declare global {
     namespace Express {
         interface Request {
+          requestId: string;
           user: {
             id: string;
             name: string;

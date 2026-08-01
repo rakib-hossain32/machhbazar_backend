@@ -12,10 +12,13 @@ import {
   IChangePasswordPayload,
   ILoginUserPayload,
   IRegisterUserPayload,
-  IRequestUser,
   ISocialLoginSession,
   type NeedsVerification,
 } from "./auth.type";
+import {
+  EMAIL_OTP_EXPIRES_IN_SECONDS,
+  EMAIL_OTP_RESEND_COOLDOWN_SECONDS,
+} from "./auth.constants";
 
 const registerUser = async (payload: IRegisterUserPayload) => {
     const { name, email, password } = payload;
@@ -150,114 +153,64 @@ const loginUser = async (payload: ILoginUserPayload) => {
 }
 
 const resendOTP = async (email: string) => {
-  
-    const { users, verifications } = await getAuthCollections();
-  const isUserExist = await users.findOne({ email });
-  
+  const normalizedEmail = email.trim().toLowerCase();
+  const { users, verifications } = await getAuthCollections();
+  const isUserExist = await users.findOne({ email: normalizedEmail });
+
   if (!isUserExist) {
     throw new AppError(status.NOT_FOUND, "User not found");
   }
+
   if (isUserExist.emailVerified) {
     throw new AppError(status.BAD_REQUEST, "Email already verified");
   }
 
-  
-    const existingVerification = await verifications.findOne({
-    identifier: email,
-    expiresAt: { $gt: new Date() },
+  const resendAvailableBeforeExpirySeconds =
+    EMAIL_OTP_EXPIRES_IN_SECONDS - EMAIL_OTP_RESEND_COOLDOWN_SECONDS;
+  const activeCooldown = await verifications.findOne({
+    identifier: `email-verification-otp-${normalizedEmail}`,
+    expiresAt: {
+      $gt: new Date(Date.now() + resendAvailableBeforeExpirySeconds * 1000),
+    },
   });
-  
 
-  if (existingVerification) {
+  if (activeCooldown) {
     throw new AppError(
       status.TOO_MANY_REQUESTS,
-      "A verification email was already sent recently. Please check your inbox or try again later.",
+      `Please wait ${EMAIL_OTP_RESEND_COOLDOWN_SECONDS} seconds before requesting another OTP`,
+      "RATE_LIMITED",
     );
   }
 
   try {
-    const sdk = auth.api as unknown as Record<
-      string,
-      (...args: unknown[]) => Promise<unknown>
-    >;
-
-    if (typeof sdk.requestEmailVerificationOTP === "function") {
-      await sdk.requestEmailVerificationOTP({ body: { email } } as unknown);
-    } else if (typeof sdk.requestVerificationEmailOTP === "function") {
-      await sdk.requestVerificationEmailOTP({ body: { email } } as unknown);
-    } else if (typeof sdk.requestEmailOTP === "function") {
-      await sdk.requestEmailOTP({
-        body: { email, type: "email-verification" },
-      } as unknown);
-    } else if (typeof sdk["requestSignInOTP"] === "function") {
-      await sdk["requestSignInOTP"]({ body: { email } } as unknown);
-    } else {
-      throw new Error(
-        "No suitable method available on auth SDK to request verification OTP",
-      );
-    }
-  } catch {
-    throw new AppError(
+    await auth.api.sendVerificationOTP({
+      body: {
+        email: normalizedEmail,
+        type: "email-verification",
+      },
+    });
+  } catch (error) {
+    const resendError = new AppError(
       status.INTERNAL_SERVER_ERROR,
       "Failed to resend verification OTP",
     );
+
+    Object.defineProperty(resendError, "cause", {
+      value: error,
+      configurable: true,
+    });
+
+    throw resendError;
   }
 };
 
-const getMe = async (user : IRequestUser) => {
-  
-    const { users } = await getAuthCollections();
-  const isUserExists = await users.findOne({ _id: new Types.ObjectId(user.id) });
-  
+const getNewToken = async (refreshToken: string, headers: Headers) => {
+    const session = await auth.api.getSession({
+        headers,
+        query: { disableCookieCache: true },
+    });
 
-    if (!isUserExists) {
-        throw new AppError(status.NOT_FOUND, "User not found");
-    }
-
-    return isUserExists;
-}
-
-const updateProfile = async (
-  user: IRequestUser,
-  payload: { name?: string; image?: string },
-) => {
-  
-    const { users } = await getAuthCollections();
-  const isUserExists = await users.findOne({ _id: new Types.ObjectId(user.id) });
-  
-
-  if (!isUserExists) {
-    throw new AppError(status.NOT_FOUND, "User not found");
-  }
-
-  if (isUserExists.isDeleted || isUserExists.status === "DELETED") {
-    throw new AppError(status.NOT_FOUND, "User not found");
-  }
-
-  
-    await users.updateOne(
-    { _id: new Types.ObjectId(user.id) },
-    {
-      $set: {
-        name: payload.name || isUserExists.name,
-        image: payload.image || isUserExists.image,
-        updatedAt: new Date(),
-      },
-    }
-  );
-  const updated = await users.findOne({ _id: new Types.ObjectId(user.id) });
-  
-
-  return updated;
-};
-
-const getNewToken = async (refreshToken : string, sessionToken : string) => {
-    
-        const { sessions } = await getAuthCollections();
-    const isSessionTokenExists = await sessions.findOne({ token: sessionToken });
-    
-
-    if(!isSessionTokenExists){
+    if (!session?.user?.id || !Types.ObjectId.isValid(session.user.id)) {
         throw new AppError(status.UNAUTHORIZED, "Invalid session token");
     }
 
@@ -268,52 +221,51 @@ const getNewToken = async (refreshToken : string, sessionToken : string) => {
     }
 
     const data = verifiedRefreshToken.data as JwtPayload;
+    const refreshTokenUserId = String(data.userId || data.id || "");
+
+    if (refreshTokenUserId !== session.user.id) {
+        throw new AppError(status.UNAUTHORIZED, "Session and refresh token do not match");
+    }
+
+    const { users } = await getAuthCollections();
+    const user = await users.findOne({ _id: new Types.ObjectId(session.user.id) });
+
+    if (!user || user.isDeleted || ["BLOCKED", "SUSPENDED", "DELETED"].includes(user.status ?? "")) {
+        throw new AppError(status.UNAUTHORIZED, "Account is not active");
+    }
+
+    const userId = String(user._id);
 
     const newAccessToken = tokenUtils.getAccessToken({
-        userId: data.userId,
-        role: data.role,
-        name: data.name,
-        email: data.email,
-        status: data.status,
-        isDeleted: data.isDeleted,
-        emailVerified: data.emailVerified,
+        userId,
+        role: user.role,
+        name: user.name,
+        email: user.email,
+        status: user.status,
+        isDeleted: user.isDeleted,
+        emailVerified: user.emailVerified,
     });
 
     const newRefreshToken = tokenUtils.getRefreshToken({
-        userId: data.userId,
-        role: data.role,
-        name: data.name,
-        email: data.email,
-        status: data.status,
-        isDeleted: data.isDeleted,
-        emailVerified: data.emailVerified,
+        userId,
+        role: user.role,
+        name: user.name,
+        email: user.email,
+        status: user.status,
+        isDeleted: user.isDeleted,
+        emailVerified: user.emailVerified,
     });
-
-    
-        await sessions.updateOne(
-      { token: sessionToken },
-      {
-        $set: {
-          expiresAt: new Date(Date.now() + 60 * 60 * 60 * 24 * 1000),
-          updatedAt: new Date(),
-        },
-      }
-    );
-    const token = sessionToken;
-    
 
     return {
         accessToken : newAccessToken,
         refreshToken : newRefreshToken,
-        sessionToken : token,
     };
 }
 
-const changePassword = async (payload : IChangePasswordPayload, sessionToken : string) =>{
+const changePassword = async (payload: IChangePasswordPayload, headers: Headers) =>{
     const session = await auth.api.getSession({
-        headers : new Headers({
-            Authorization : `Bearer ${sessionToken}`
-        })
+        headers,
+        query: { disableCookieCache: true },
     })
 
     if(!session){
@@ -328,9 +280,7 @@ const changePassword = async (payload : IChangePasswordPayload, sessionToken : s
             newPassword,
             revokeOtherSessions: true,
         },
-        headers : new Headers({
-            Authorization : `Bearer ${sessionToken}`
-        })
+        headers,
     })
 
     if(session.user.needPasswordChange){
@@ -371,11 +321,9 @@ const changePassword = async (payload : IChangePasswordPayload, sessionToken : s
     }
 }
 
-const logoutUser = async (sessionToken : string) => {
+const logoutUser = async (headers: Headers) => {
     const result = await auth.api.signOut({
-        headers : new Headers({
-            Authorization : `Bearer ${sessionToken}`
-        })
+        headers,
     })
 
     return result;
@@ -462,7 +410,7 @@ const resetPassword = async (email : string, otp : string, newPassword : string)
     }
 
     
-        await sessions.deleteMany({ userId: isUserExist.id });
+        await sessions.deleteMany({ userId: String(isUserExist._id) });
     
 }
 
@@ -488,7 +436,7 @@ const socialLoginSuccess = async (session: ISocialLoginSession) => {
   }
 
   const accessToken = tokenUtils.getAccessToken({
-    userId: user.id,
+    userId: String(user._id),
     role: user.role,
     name: user.name,
     email: user.email,
@@ -498,7 +446,7 @@ const socialLoginSuccess = async (session: ISocialLoginSession) => {
   });
 
   const refreshToken = tokenUtils.getRefreshToken({
-    userId: user.id,
+    userId: String(user._id),
     role: user.role,
     name: user.name,
     email: user.email,
@@ -517,8 +465,6 @@ const googleLoginSuccess = async (session: ISocialLoginSession) => {
 export const authService = {
   registerUser,
   loginUser,
-  getMe,
-  updateProfile,
   getNewToken,
   changePassword,
   logoutUser,

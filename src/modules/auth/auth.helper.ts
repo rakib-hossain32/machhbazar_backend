@@ -8,6 +8,7 @@ export type AuthUser = {
   role: string;
   name: string;
   email: string;
+  image?: string;
   status?: string;
   isDeleted?: boolean;
   emailVerified?: boolean;

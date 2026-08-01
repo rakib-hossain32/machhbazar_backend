@@ -7,7 +7,7 @@ const cors = createCors({
   origin,
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"],
+  allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key", "X-Cart-Session-Id", "X-Webhook-Signature", "X-Request-Id"],
 });
 
 export { cors };

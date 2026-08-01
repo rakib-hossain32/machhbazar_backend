@@ -70,7 +70,17 @@ export const sendEmail = async ({
         contentType: attachment.contentType,
       })),
     });
-  } catch {
-    throw new AppError(status.INTERNAL_SERVER_ERROR, `Failed to send email to ${to}`);
+  } catch (error) {
+    const emailError = new AppError(
+      status.INTERNAL_SERVER_ERROR,
+      `Failed to send email to ${to}`,
+    );
+
+    Object.defineProperty(emailError, "cause", {
+      value: error,
+      configurable: true,
+    });
+
+    throw emailError;
   }
 };

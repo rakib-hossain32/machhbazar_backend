@@ -1,164 +1,66 @@
-import { NextFunction, Request, Response } from "express";
+import type { NextFunction, Request, Response } from "express";
 import status from "http-status";
+import { Types } from "mongoose";
 import { envVars } from "../../config/env";
+import { Role, UserStatus, type RoleValue } from "../../modules/auth/auth.constants";
+import { getRequestSession } from "../../modules/auth/auth-session";
+import { getAuthCollections } from "../../modules/auth/auth.helper";
+import { ErrorCode } from "../constants/error-codes";
 import { AppError } from "../errors/app-error";
 import { cookieUtils } from "../utils/cookie";
 import { jwtUtils } from "../utils/jwt";
 
-import { Types } from "mongoose";
-import { Role, UserStatus } from "../../modules/auth/auth.constants";
-import { getAuthCollections } from "../../modules/auth/auth.helper";
+const authenticate = async (req: Request, res: Response) => {
+  const accessToken = cookieUtils.getCookie(req, "accessToken");
+  if (!accessToken) throw new AppError(status.UNAUTHORIZED, "Authentication is required", ErrorCode.UNAUTHENTICATED);
 
-type AuthRole = (typeof Role)[keyof typeof Role];
+  const verifiedToken = jwtUtils.verifyToken(accessToken, envVars.ACCESS_TOKEN_SECRET);
+  if (!verifiedToken.success || !verifiedToken.data) throw new AppError(status.UNAUTHORIZED, "Invalid access token", ErrorCode.UNAUTHENTICATED);
 
-export const authorize = (...authRoles: AuthRole[]) =>
+  const session = await getRequestSession(req);
+  if (!session?.user?.id || !Types.ObjectId.isValid(session.user.id)) throw new AppError(status.UNAUTHORIZED, "Session is invalid or expired", ErrorCode.UNAUTHENTICATED);
+
+  const { users } = await getAuthCollections();
+  const user = await users.findOne({ _id: new Types.ObjectId(session.user.id) });
+  if (!user || user.isDeleted || [UserStatus.BLOCKED, UserStatus.SUSPENDED, UserStatus.DELETED].includes(user.status as never)) {
+    throw new AppError(status.UNAUTHORIZED, "Account is not active", ErrorCode.UNAUTHENTICATED);
+  }
+  const tokenUserId = String(verifiedToken.data.userId || verifiedToken.data.id || "");
+  if (tokenUserId !== session.user.id || tokenUserId !== String(user._id)) throw new AppError(status.UNAUTHORIZED, "Session and access token do not match", ErrorCode.UNAUTHENTICATED);
+
+  if (session.session.expiresAt && session.session.createdAt) {
+    const expiresAt = new Date(session.session.expiresAt);
+    const createdAt = new Date(session.session.createdAt);
+    const lifetime = expiresAt.getTime() - createdAt.getTime();
+    const remaining = expiresAt.getTime() - Date.now();
+    if (lifetime > 0 && remaining / lifetime < 0.2) {
+      res.setHeader("X-Session-Refresh", "true");
+      res.setHeader("X-Session-Expires-At", expiresAt.toISOString());
+    }
+  }
+
+  req.user = { id: String(user._id), name: user.name, email: user.email, role: user.role as RoleValue };
+  return req.user;
+};
+
+export const authorize = (...allowedRoles: RoleValue[]) =>
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      //Session Token Verification
-      const sessionToken = cookieUtils.getCookie(
-        req,
-        "better-auth.session_token",
-      );
-
-      if (!sessionToken) {
-        throw new Error("Unauthorized access! No session token provided.");
-      }
-
-      if (sessionToken) {
-        
-                const { sessions, users } = await getAuthCollections();
-        const sessionExists = await sessions.findOne({
-          token: sessionToken,
-          expiresAt: { $gt: new Date() },
-        });
-
-        const user = sessionExists
-          ? await users.findOne({
-              _id: new Types.ObjectId(sessionExists.userId),
-            })
-          : null;
-        
-
-        
-                if (sessionExists && user) {
-        
-
-          
-                    if (sessionExists.expiresAt && sessionExists.createdAt) {
-            const now = new Date();
-            const expiresAt = new Date(sessionExists.expiresAt);
-            const createdAt = new Date(sessionExists.createdAt);
-
-            const sessionLifeTime = expiresAt.getTime() - createdAt.getTime();
-            const timeRemaining = expiresAt.getTime() - now.getTime();
-            const percentRemaining = (timeRemaining / sessionLifeTime) * 100;
-
-            if (percentRemaining < 20) {
-              res.setHeader("X-Session-Refresh", "true");
-              res.setHeader("X-Session-Expires-At", expiresAt.toISOString());
-              res.setHeader("X-Time-Remaining", timeRemaining.toString());
-
-              console.log("Session Expiring Soon!!");
-            }
-          }
-          
-
-          if (
-            user.status === UserStatus.BLOCKED ||
-            user.status === UserStatus.DELETED
-          ) {
-            throw new AppError(
-              status.UNAUTHORIZED,
-              "Unauthorized access! User is not active.",
-            );
-          }
-
-          if (user.isDeleted) {
-            throw new AppError(
-              status.UNAUTHORIZED,
-              "Unauthorized access! User is deleted.",
-            );
-          }
-
-          
-                    if (authRoles.length > 0 && !authRoles.includes(user.role as AuthRole)) {
-          
-            throw new AppError(
-              status.FORBIDDEN,
-              "Forbidden access! You do not have permission to access this resource.",
-            );
-          }
-
-          req.user = {
-            id: String(user._id),
-            name: user.name,
-            email: user.email,
-            role: user.role,
-          };
-        }
-
-        const accessToken = cookieUtils.getCookie(req, "accessToken");
-
-        if (!accessToken) {
-          throw new AppError(
-            status.UNAUTHORIZED,
-            "Unauthorized access! No access token provided.",
-          );
-        }
-      }
-
-      //Access Token Verification
-      const accessToken = cookieUtils.getCookie(req, "accessToken");
-
-      if (!accessToken) {
-        throw new AppError(
-          status.UNAUTHORIZED,
-          "Unauthorized access! No access token provided.",
-        );
-      }
-
-      const verifiedToken = jwtUtils.verifyToken(
-        accessToken,
-        envVars.ACCESS_TOKEN_SECRET,
-      );
-
-      if (!verifiedToken.success) {
-        throw new AppError(
-          status.UNAUTHORIZED,
-          "Unauthorized access! Invalid access token.",
-        );
-      }
-
-      if (
-        authRoles.length > 0 &&
-        !authRoles.includes(verifiedToken.data!.role)
-      ) {
-        throw new AppError(
-          status.FORBIDDEN,
-          "Forbidden access! You do not have permission to access this resource.",
-        );
-      }
-
-      if (!req.user) {
-        const tokenData = verifiedToken.data!;
-
-        req.user = {
-          id: String(tokenData.userId || tokenData.id || ""),
-          name: String(tokenData.name || ""),
-          email: String(tokenData.email || ""),
-          role: (tokenData.role as Role) || Role.USER,
-        };
-      }
-
-      if (!req.user?.id) {
-        throw new AppError(
-          status.UNAUTHORIZED,
-          "Unauthorized access! User information is missing in the token.",
-        );
-      }
-
+      const user = await authenticate(req, res);
+      if (allowedRoles.length && !allowedRoles.includes(user.role as RoleValue)) throw new AppError(status.FORBIDDEN, "You do not have permission to access this resource", ErrorCode.FORBIDDEN);
       next();
-    } catch (error: unknown) {
-      next(error);
-    }
+    } catch (error) { next(error); }
+  };
+
+export const optionalCustomer = async (req: Request, res: Response, next: NextFunction) => {
+  const hasAuthCookie = Boolean(cookieUtils.getCookie(req, "accessToken") || cookieUtils.getCookie(req, "better-auth.session_token"));
+  if (!hasAuthCookie) {
+    req.user = { id: "", name: "Guest", email: "", role: Role.CUSTOMER };
+    return next();
+  }
+  try {
+    const user = await authenticate(req, res);
+    if (user.role !== Role.CUSTOMER) throw new AppError(status.FORBIDDEN, "Customer access is required", ErrorCode.FORBIDDEN);
+    next();
+  } catch (error) { next(error); }
 };

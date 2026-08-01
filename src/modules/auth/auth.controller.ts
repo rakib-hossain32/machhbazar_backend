@@ -1,12 +1,11 @@
 import { Request, Response } from "express";
 import status from "http-status";
 import { envVars } from "../../config/env";
-import { auth } from "../../lib/auth";
 import { AppError } from "../../shared/errors/app-error";
 import { catchAsync } from "../../shared/utils/catch-async";
-import { cookieUtils } from "../../shared/utils/cookie";
 import { sendResponse } from "../../shared/utils/send-response";
 import { tokenUtils } from "../../shared/utils/token";
+import { getRequestAuthHeaders, getRequestSession } from "./auth-session";
 import { authService } from "./auth.service";
 import type { NeedsVerification, SocialProvider } from "./auth.type";
 
@@ -14,9 +13,10 @@ const getSocialAuthPayload = (
   provider: SocialProvider,
   redirectPath: string,
 ) => {
-  const authBaseUrl = envVars.APP_URL || envVars.BETTER_AUTH_URL;
-  const encodedRedirectPath = encodeURIComponent(redirectPath);
-  const callbackURL = `${authBaseUrl}/api/v1/auth/${provider}/success?redirect=${encodedRedirectPath}`;
+  const callbackUrl = new URL(envVars.GOOGLE_CALLBACK_URL);
+  callbackUrl.searchParams.set("redirect", redirectPath);
+
+  const callbackURL = callbackUrl.toString();
   const signInEndpoint = `/api/auth/sign-in/social`;
 
   return {
@@ -94,47 +94,21 @@ const loginUser = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
-const getMe = catchAsync(
-    async (req: Request, res: Response) => {
-        const user = req.user;
-        const result = await authService.getMe(user);
-        sendResponse(res, {
-          status: status.OK,
-          success: true,
-          message: "User profile fetched successfully",
-          data: result,
-        });
-    }
-)
-
-const updateProfile = catchAsync(async (req: Request, res: Response) => {
-  const { name, image } = req.body as { name?: string; image?: string };
-  const user = req.user;
-
-  const result = await authService.updateProfile(user, { name, image });
-
-  sendResponse(res, {
-    status: status.OK,
-    success: true,
-    message: "Profile updated successfully",
-    data: result,
-  });
-});
-
 const getNewToken = catchAsync(
     async (req: Request, res: Response) => {
         const refreshToken = req.cookies.refreshToken;
-        const betterAuthSessionToken = req.cookies["better-auth.session_token"];
         if (!refreshToken) {
             throw new AppError(status.UNAUTHORIZED, "Refresh token is missing");
         }
-        const result = await authService.getNewToken(refreshToken, betterAuthSessionToken);
+        const result = await authService.getNewToken(
+          refreshToken,
+          getRequestAuthHeaders(req),
+        );
 
-        const { accessToken, refreshToken: newRefreshToken, sessionToken } = result;
+        const { accessToken, refreshToken: newRefreshToken } = result;
 
         tokenUtils.setAccessTokenCookie(res, accessToken);
         tokenUtils.setRefreshTokenCookie(res, newRefreshToken);
-        tokenUtils.setBetterAuthSessionCookie(res, sessionToken);
 
         sendResponse(res, {
           status: status.OK,
@@ -143,7 +117,6 @@ const getNewToken = catchAsync(
           data: {
             accessToken,
             refreshToken: newRefreshToken,
-            sessionToken,
           },
         });
     }
@@ -152,9 +125,10 @@ const getNewToken = catchAsync(
 const changePassword = catchAsync(
     async (req: Request, res: Response) => {
         const payload = req.body;
-        const betterAuthSessionToken = req.cookies["better-auth.session_token"];
-
-        const result = await authService.changePassword(payload, betterAuthSessionToken);
+        const result = await authService.changePassword(
+          payload,
+          getRequestAuthHeaders(req),
+        );
 
         const { accessToken, refreshToken, token } = result;
 
@@ -173,23 +147,8 @@ const changePassword = catchAsync(
 
 const logoutUser = catchAsync(
     async (req: Request, res: Response) => {
-        const betterAuthSessionToken = req.cookies["better-auth.session_token"];
-        const result = await authService.logoutUser(betterAuthSessionToken);
-        cookieUtils.clearCookie(res, 'accessToken', {
-            httpOnly: true,
-            secure: true,
-            sameSite: "none",
-        });
-        cookieUtils.clearCookie(res, 'refreshToken', {
-            httpOnly: true,
-            secure: true,
-            sameSite: "none",
-        });
-        cookieUtils.clearCookie(res, 'better-auth.session_token', {
-            httpOnly: true,
-            secure: true,
-            sameSite: "none",
-        });
+        const result = await authService.logoutUser(getRequestAuthHeaders(req));
+        tokenUtils.clearAuthCookies(res);
 
         sendResponse(res, {
           status: status.OK,
@@ -248,13 +207,7 @@ const resetPassword = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
-const SUPPORTED_PROVIDERS: SocialProvider[] = [
-  "google",
-  "github",
-  "facebook",
-  "twitter",
-  "discord",
-];
+const SUPPORTED_PROVIDERS: SocialProvider[] = ["google"];
 
 const socialLogin = catchAsync((req: Request, res: Response) => {
   const provider = req.params.provider as SocialProvider;
@@ -278,23 +231,15 @@ const socialLogin = catchAsync((req: Request, res: Response) => {
 });
 
 const socialLoginSuccess = catchAsync(async (req: Request, res: Response) => {
-  const provider = req.params.provider || "google";
   const redirectPath = (req.query.redirect as string) || "/dashboard";
-  const isValidRedirectPath =
-    redirectPath.startsWith("/") && !redirectPath.startsWith("//");
-  const finalRedirectPath = isValidRedirectPath ? redirectPath : "/dashboard";
+  const frontendUrl = new URL(envVars.FRONTEND_URL);
+  const requestedRedirectUrl = new URL(redirectPath, frontendUrl);
+  const finalRedirectUrl =
+    requestedRedirectUrl.origin === frontendUrl.origin
+      ? requestedRedirectUrl
+      : new URL("/dashboard", frontendUrl);
 
-  const sessionToken = req.cookies["better-auth.session_token"];
-
-  if (!sessionToken) {
-    return res.redirect(`${envVars.FRONTEND_URL}/login?error=oauth_failed`);
-  }
-
-  const session = await auth.api.getSession({
-    headers: {
-      Cookie: `better-auth.session_token=${sessionToken}`,
-    },
-  });
+  const session = await getRequestSession(req);
 
   if (!session?.user) {
     return res.redirect(`${envVars.FRONTEND_URL}/login?error=oauth_failed`);
@@ -315,15 +260,10 @@ const socialLoginSuccess = catchAsync(async (req: Request, res: Response) => {
     return res.redirect(`${envVars.FRONTEND_URL}/login?error=${message}`);
   }
 
-  const callbackUrl = new URL(
-    `${envVars.FRONTEND_URL}/api/auth/callback/${provider}`,
-  );
-  callbackUrl.searchParams.set("accessToken", accessToken);
-  callbackUrl.searchParams.set("refreshToken", refreshToken);
-  callbackUrl.searchParams.set("token", sessionToken);
-  callbackUrl.searchParams.set("redirect", finalRedirectPath);
+  tokenUtils.setAccessTokenCookie(res, accessToken);
+  tokenUtils.setRefreshTokenCookie(res, refreshToken);
 
-  res.redirect(callbackUrl.toString());
+  res.redirect(finalRedirectUrl.toString());
 });
 
 const handleOAuthError = catchAsync((req: Request, res: Response) => {
@@ -334,8 +274,6 @@ const handleOAuthError = catchAsync((req: Request, res: Response) => {
 export const authController = {
   registerUser,
   loginUser,
-  getMe,
-  updateProfile,
   getNewToken,
   changePassword,
   logoutUser,

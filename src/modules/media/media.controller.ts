@@ -4,33 +4,15 @@ import { catchAsync } from "../../shared/utils/catch-async";
 import { sendResponse } from "../../shared/utils/send-response";
 import { mediaService } from "./media.service";
 import {
-  MediaSignInput,
-  mediaSignSchema,
   mediaUploadDeleteSchema,
   mediaUploadPresignSchema,
 } from "./media.type";
-
-const signMedia = catchAsync(async (req: Request, res: Response) => {
-  const publicId = req.params.publicId as string;
-  const transformation = (req.query.transformation as string) || undefined;
-
-  const payload = mediaSignSchema.parse({
-    publicId,
-    transformation,
-  }) as MediaSignInput;
-  const result = await mediaService.signMedia(payload);
-
-  sendResponse(res, {
-    status: status.OK,
-    success: true,
-    message: "Cloudinary URL generated",
-    data: result,
-  });
-});
+import { AppError } from "../../shared/errors/app-error";
+import { ErrorCode } from "../../shared/constants/error-codes";
 
 const createPresign = catchAsync(async (req: Request, res: Response) => {
   const payload = mediaUploadPresignSchema.parse(req.body);
-  const result = await mediaService.createMediaPresign(payload);
+  const result = await mediaService.createMediaPresign(req.user.id, payload);
 
   sendResponse(res, {
     status: status.OK,
@@ -40,9 +22,16 @@ const createPresign = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const createPrivatePresign = catchAsync(async (req: Request, res: Response) => {
+  const payload = mediaUploadPresignSchema.parse(req.body);
+  if (!(["kyc", "dispute"] as string[]).includes(payload.purpose)) throw new AppError(status.UNPROCESSABLE_ENTITY, "Private upload intent only accepts KYC or dispute evidence", ErrorCode.VALIDATION_ERROR);
+  const result = await mediaService.createMediaPresign(req.user.id, payload);
+  sendResponse(res, { status: status.OK, success: true, message: "Private upload intent created", data: result });
+});
+
 const deleteUploads = catchAsync(async (req: Request, res: Response) => {
   const payload = mediaUploadDeleteSchema.parse(req.body);
-  const result = await mediaService.deleteMediaUploads(payload);
+  const result = await mediaService.deleteMediaUploads(req.user.id, payload);
 
   sendResponse(res, {
     status: status.OK,
@@ -53,7 +42,7 @@ const deleteUploads = catchAsync(async (req: Request, res: Response) => {
 });
 
 export const mediaController = {
-  signMedia,
   createPresign,
+  createPrivatePresign,
   deleteUploads,
 };

@@ -2,22 +2,25 @@ import { Role } from "../../modules/auth/auth.constants";
 import { Router } from "express";
 import { authorize } from "../../shared/middlewares/authorize.middleware";
 import { mediaController } from "./media.controller";
+import { uploadLimiter } from "../../config/rate-limit";
 
 const router = Router();
 
-router.get(
-  "/:publicId/transform",
-  authorize(Role.ADMIN, Role.USER),
-  mediaController.signMedia,
-);
 router.post(
-  "/upload/presign",
-  authorize(Role.ADMIN, Role.USER),
+  "/signature",
+  uploadLimiter,
+  authorize(Role.CUSTOMER, Role.SELLER, Role.ADMIN),
   mediaController.createPresign,
 );
 router.post(
-  "/upload/delete",
-  authorize(Role.ADMIN, Role.USER),
+  "/private-intent",
+  uploadLimiter,
+  authorize(Role.CUSTOMER, Role.SELLER, Role.ADMIN),
+  mediaController.createPrivatePresign,
+);
+router.delete(
+  "/assets",
+  authorize(Role.CUSTOMER, Role.SELLER, Role.ADMIN),
   mediaController.deleteUploads,
 );
 

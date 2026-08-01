@@ -6,10 +6,12 @@ interface IResponseData<T> {
   message: string;
   data?: T;
   meta?: {
-    page: number;
-    limit: number;
-    total: number;
-    totalPages: number;
+    page?: number;
+    limit?: number;
+    total?: number;
+    totalPages?: number;
+    nextCursor?: string | null;
+    hasMore?: boolean;
   };
 }
 

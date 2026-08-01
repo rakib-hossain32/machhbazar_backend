@@ -2,10 +2,16 @@ import { betterAuth } from "better-auth";
 import { bearer, emailOTP } from "better-auth/plugins";
 
 import { envVars } from "../config/env";
-import { Role, UserStatus } from "../modules/auth/auth.constants";
+import {
+  EMAIL_OTP_EXPIRES_IN_SECONDS,
+  Role,
+  UserStatus,
+} from "../modules/auth/auth.constants";
 import { sendEmail } from "../shared/utils/email";
 import { getMongoClient, getMongoDb, mongoose } from "../database/mongoose";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
+
+const SESSION_COOKIE_CACHE_MAX_AGE_SECONDS = 5 * 60;
 
 await mongoose();
 const client = getMongoClient();
@@ -35,7 +41,7 @@ export const auth = betterAuth({
       prompt: "select_account consent",
       mapProfileToUser: () => {
         return {
-          role: Role.USER,
+          role: Role.CUSTOMER,
           status: UserStatus.ACTIVE,
           needPasswordChange: false,
           emailVerified: true,
@@ -55,7 +61,7 @@ export const auth = betterAuth({
       role: {
         type: "string",
         required: true,
-        defaultValue: Role.USER,
+        defaultValue: Role.CUSTOMER,
       },
       status: {
         type: "string",
@@ -97,7 +103,7 @@ export const auth = betterAuth({
           }
 
           if (user && !user.emailVerified) {
-            sendEmail({
+            await sendEmail({
               to: email,
               subject: "Verify your email",
               templateName: "otp",
@@ -114,7 +120,7 @@ export const auth = betterAuth({
           
 
           if (user) {
-            sendEmail({
+            await sendEmail({
               to: email,
               subject: "Password Reset OTP",
               templateName: "otp",
@@ -127,23 +133,30 @@ export const auth = betterAuth({
           }
         }
       },
-      expiresIn: 5 * 60, // 5 minutes in seconds
+      expiresIn: EMAIL_OTP_EXPIRES_IN_SECONDS,
       otpLength: 6,
     }),
   ],
   session: {
-    expiresIn: 60 * 60 * 60 * 24, // 1 day in seconds
-    updateAge: 60 * 60 * 60 * 24, // 1 day in seconds
+    expiresIn: envVars.BETTER_AUTH_SESSION_TOKEN_EXPIRES_IN,
+    updateAge: envVars.BETTER_AUTH_SESSION_TOKEN_UPDATE_AGE,
     cookieCache: {
       enabled: true,
-      maxAge: 60 * 60 * 60 * 24, // 1 day in seconds
+      // Keep cached session data short-lived so role/status changes propagate quickly.
+      maxAge: SESSION_COOKIE_CACHE_MAX_AGE_SECONDS,
     },
   },
   redirectURLs: {
-    signIn: `${envVars.BETTER_AUTH_URL}/api/v1/auth/google/success`,
+    signIn: envVars.GOOGLE_CALLBACK_URL,
   },
   advanced: {
     useSecureCookies: envVars.NODE_ENV === "production",
+    crossSubDomainCookies: envVars.COOKIE_DOMAIN
+      ? {
+          enabled: true,
+          domain: envVars.COOKIE_DOMAIN,
+        }
+      : undefined,
     cookies: {
       state: {
         attributes: {

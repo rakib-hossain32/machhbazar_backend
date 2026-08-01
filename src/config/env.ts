@@ -12,14 +12,16 @@ interface EnvConfig {
   APP_URL: string;
   DATABASE_URL: string;
   FRONTEND_URL: string;
+  COOKIE_DOMAIN?: string;
   BETTER_AUTH_URL: string;
   BETTER_AUTH_SECRET: string;
-  BETTER_AUTH_SESSION_TOKEN_EXPIRES_IN: string;
-  BETTER_AUTH_SESSION_TOKEN_UPDATE_AGE: string;
+  BETTER_AUTH_SESSION_TOKEN_EXPIRES_IN: number;
+  BETTER_AUTH_SESSION_TOKEN_UPDATE_AGE: number;
   ACCESS_TOKEN_SECRET: string;
   ACCESS_TOKEN_EXPIRES_IN: string;
   REFRESH_TOKEN_SECRET: string;
   REFRESH_TOKEN_EXPIRES_IN: string;
+  PAYMENT_WEBHOOK_SECRET: string;
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;
   GOOGLE_CALLBACK_URL: string;
@@ -39,6 +41,47 @@ interface EnvConfig {
   
 }
 
+const getPositiveIntegerEnv = (varName: string): number => {
+  const rawValue = process.env[varName] as string;
+
+  if (!/^\d+$/.test(rawValue)) {
+    throw new AppError(
+      status.INTERNAL_SERVER_ERROR,
+      `Environment variable ${varName} must be a positive integer.`,
+    );
+  }
+
+  const value = Number(rawValue);
+
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new AppError(
+      status.INTERNAL_SERVER_ERROR,
+      `Environment variable ${varName} must be a positive integer.`,
+    );
+  }
+
+  return value;
+};
+
+const getUrlEnv = (varName: string): string => {
+  const value = process.env[varName] as string;
+
+  try {
+    const url = new URL(value);
+
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      throw new Error("Unsupported URL protocol");
+    }
+  } catch {
+    throw new AppError(
+      status.INTERNAL_SERVER_ERROR,
+      `Environment variable ${varName} must be a valid HTTP(S) URL.`,
+    );
+  }
+
+  return value;
+};
+
 const loadEnvVars = (): EnvConfig => {
   const requiredEnvVars = [
     "NODE_ENV",
@@ -55,6 +98,7 @@ const loadEnvVars = (): EnvConfig => {
     "ACCESS_TOKEN_EXPIRES_IN",
     "REFRESH_TOKEN_SECRET",
     "REFRESH_TOKEN_EXPIRES_IN",
+    "PAYMENT_WEBHOOK_SECRET",
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",
     "GOOGLE_CALLBACK_URL",
@@ -86,19 +130,23 @@ const loadEnvVars = (): EnvConfig => {
     APP_URL: process.env.APP_URL as string,
     DATABASE_URL: process.env.DATABASE_URL as string,
     FRONTEND_URL: process.env.FRONTEND_URL as string,
+    COOKIE_DOMAIN: process.env.COOKIE_DOMAIN || undefined,
     BETTER_AUTH_URL: process.env.BETTER_AUTH_URL as string,
     BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET as string,
-    BETTER_AUTH_SESSION_TOKEN_EXPIRES_IN: process.env
-      .BETTER_AUTH_SESSION_TOKEN_EXPIRES_IN as string,
-    BETTER_AUTH_SESSION_TOKEN_UPDATE_AGE: process.env
-      .BETTER_AUTH_SESSION_TOKEN_UPDATE_AGE as string,
+    BETTER_AUTH_SESSION_TOKEN_EXPIRES_IN: getPositiveIntegerEnv(
+      "BETTER_AUTH_SESSION_TOKEN_EXPIRES_IN",
+    ),
+    BETTER_AUTH_SESSION_TOKEN_UPDATE_AGE: getPositiveIntegerEnv(
+      "BETTER_AUTH_SESSION_TOKEN_UPDATE_AGE",
+    ),
     ACCESS_TOKEN_SECRET: process.env.ACCESS_TOKEN_SECRET as string,
     ACCESS_TOKEN_EXPIRES_IN: process.env.ACCESS_TOKEN_EXPIRES_IN as string,
     REFRESH_TOKEN_SECRET: process.env.REFRESH_TOKEN_SECRET as string,
     REFRESH_TOKEN_EXPIRES_IN: process.env.REFRESH_TOKEN_EXPIRES_IN as string,
+    PAYMENT_WEBHOOK_SECRET: process.env.PAYMENT_WEBHOOK_SECRET as string,
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID as string,
     GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET as string,
-    GOOGLE_CALLBACK_URL: process.env.GOOGLE_CALLBACK_URL as string,
+    GOOGLE_CALLBACK_URL: getUrlEnv("GOOGLE_CALLBACK_URL"),
     EMAIL_SENDER: {
       SMTP_USER: process.env.EMAIL_SENDER_SMTP_USER as string,
       SMTP_PASS: process.env.EMAIL_SENDER_SMTP_PASS as string,

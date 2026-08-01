@@ -1,0 +1,34 @@
+import { Router } from "express";
+import { authorize } from "../../shared/middlewares/authorize.middleware";
+import { validate } from "../../shared/middlewares/validate.middleware";
+import { Role } from "../auth/auth.constants";
+import { adminController } from "./admin.controller";
+import { categorySchema, categoryUpdateSchema, productDecisionSchema, quarantineSchema, sellerDecisionSchema, speciesSchema, speciesUpdateSchema, userStatusSchema } from "./admin.validation";
+import { deliveryController } from "../delivery/delivery.controller";
+import { deliverySlotSchema, deliverySlotUpdateSchema, deliveryZoneSchema, deliveryZoneUpdateSchema } from "../delivery/delivery.validation";
+import { disputeResolutionSchema, refundApprovalSchema } from "../trust/trust.validation";
+
+export const adminRoutes = Router();
+
+adminRoutes.use(authorize(Role.ADMIN));
+adminRoutes.get("/dashboard", adminController.getDashboard);
+adminRoutes.get("/seller-applications", adminController.getSellerApplications);
+adminRoutes.post("/seller-applications/:id/decision", validate(sellerDecisionSchema), adminController.decideSeller);
+adminRoutes.get("/users", adminController.getUsers);
+adminRoutes.post("/users/:id/status", validate(userStatusSchema), adminController.setUserStatus);
+adminRoutes.post("/products/:id/decision", validate(productDecisionSchema), adminController.decideProduct);
+adminRoutes.get("/products", adminController.getProducts);
+adminRoutes.post("/lots/:id/quarantine", validate(quarantineSchema), adminController.quarantineLot);
+adminRoutes.post("/catalog/categories", validate(categorySchema), adminController.createCategory);
+adminRoutes.patch("/catalog/categories/:id", validate(categoryUpdateSchema), adminController.updateCategory);
+adminRoutes.post("/catalog/species", validate(speciesSchema), adminController.createSpecies);
+adminRoutes.patch("/catalog/species/:id", validate(speciesUpdateSchema), adminController.updateSpecies);
+adminRoutes.get("/audit-logs", adminController.getAuditLogs);
+adminRoutes.get("/orders", adminController.getOrders);
+adminRoutes.get("/disputes", adminController.getDisputes);
+adminRoutes.post("/disputes/:id/resolve", validate(disputeResolutionSchema), adminController.resolveDispute);
+adminRoutes.post("/refunds/:id/approve", validate(refundApprovalSchema), adminController.approveRefund);
+adminRoutes.post("/delivery/zones", validate(deliveryZoneSchema), deliveryController.createZone);
+adminRoutes.patch("/delivery/zones/:id", validate(deliveryZoneUpdateSchema), deliveryController.updateZone);
+adminRoutes.post("/delivery/slots", validate(deliverySlotSchema), deliveryController.createSlot);
+adminRoutes.patch("/delivery/slots/:id", validate(deliverySlotUpdateSchema), deliveryController.updateSlot);

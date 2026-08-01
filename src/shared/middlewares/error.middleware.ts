@@ -1,7 +1,6 @@
 import { ErrorRequestHandler } from "express";
 import status from "http-status";
 import { envVars } from "../../config/env";
-import ApiError from "../errors/api-error";
 import { AppError } from "../errors/app-error";
 
 type ErrorSource = {
@@ -12,7 +11,8 @@ type ErrorSource = {
 type ErrorResponse = {
   success: false;
   message: string;
-  errorSources: ErrorSource[];
+  error: { code: string; details?: unknown };
+  requestId?: string;
   stack?: string;
 };
 
@@ -83,7 +83,8 @@ const isZodLikeError = (
   });
 };
 
-const errorHandler: ErrorRequestHandler = (err, _req, res) => {
+const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
+  void _next;
   const isDevelopment = envVars.NODE_ENV === "development";
 
   if (isDevelopment) {
@@ -94,18 +95,38 @@ const errorHandler: ErrorRequestHandler = (err, _req, res) => {
   let statusCode: number = status.INTERNAL_SERVER_ERROR;
   let message = "Internal Server Error";
   let stack: string | undefined;
+  let code = "INTERNAL_ERROR";
+  let details: unknown;
 
   if (isZodLikeError(err)) {
     statusCode = status.BAD_REQUEST;
     message = "Validation Error";
+    code = "VALIDATION_ERROR";
     errorSources = err.issues.map((issue) => ({
       path: issue.path.join("."),
       message: issue.message,
     }));
     stack = err.stack;
-  } else if (err instanceof AppError || err instanceof ApiError) {
+  } else if (isRecord(err) && err.code === 11000) {
+    statusCode = status.CONFLICT;
+    message = "A record with the same unique value already exists";
+    code = "DUPLICATE_REQUEST";
+    errorSources = [{ path: "", message }];
+  } else if (isRecord(err) && err.name === "ValidationError" && isRecord(err.errors)) {
+    statusCode = status.BAD_REQUEST;
+    message = "Validation Error";
+    code = "VALIDATION_ERROR";
+    errorSources = Object.entries(err.errors).map(([path, value]) => ({ path, message: isRecord(value) && typeof value.message === "string" ? value.message : "Invalid value" }));
+  } else if (isRecord(err) && err.name === "CastError") {
+    statusCode = status.BAD_REQUEST;
+    message = "Invalid identifier or value";
+    code = "VALIDATION_ERROR";
+    errorSources = [{ path: typeof err.path === "string" ? err.path : "", message }];
+  } else if (err instanceof AppError) {
     statusCode = err.statusCode;
     message = err.message;
+    code = err.code;
+    details = err.details;
     stack = err.stack;
     errorSources = [{ path: "", message: err.message }];
   } else if (isJsonParseError(err)) {
@@ -150,7 +171,8 @@ const errorHandler: ErrorRequestHandler = (err, _req, res) => {
   const errorResponse: ErrorResponse = {
     success: false,
     message,
-    errorSources,
+    error: { code, details: details ?? errorSources },
+    requestId: req.requestId,
     stack: isDevelopment ? stack : undefined,
   };
 

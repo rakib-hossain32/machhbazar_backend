@@ -1,0 +1,10 @@
+import type { Request, Response } from "express";
+import status from "http-status";
+import { catchAsync } from "../../shared/utils/catch-async";
+import { sendResponse } from "../../shared/utils/send-response";
+import { orderService } from "./order.service";
+const getOrders = catchAsync(async (req: Request, res: Response) => { const result = await orderService.getOrders(req.user, req.query); sendResponse(res, { status: status.OK, success: true, message: "Orders fetched", ...result }); });
+const getOrder = catchAsync(async (req: Request, res: Response) => sendResponse(res, { status: status.OK, success: true, message: "Order fetched", data: await orderService.getOrder(req.user, String(req.params.orderNo)) }));
+const getInvoice = catchAsync(async (req: Request, res: Response) => sendResponse(res, { status: status.OK, success: true, message: "Invoice fetched", data: await orderService.getInvoice(req.user, String(req.params.orderNo)) }));
+const cancelOrder = catchAsync(async (req: Request, res: Response) => sendResponse(res, { status: status.OK, success: true, message: "Order cancelled", data: await orderService.cancelOrder(req.user, String(req.params.orderNo), String(req.body.reason || "Cancelled by customer")) }));
+export const orderController = { getOrders, getOrder, getInvoice, cancelOrder };

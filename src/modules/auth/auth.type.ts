@@ -1,8 +1,8 @@
-import { Role } from "./auth.constants";
+import type { RoleValue } from "./auth.constants";
 
 export interface IRequestUser {
   id: string;
-  role: Role | string;
+  role: RoleValue | string;
   email: string;
 }
 
