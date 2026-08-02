@@ -18,6 +18,11 @@ router.post(
   authorize(Role.CUSTOMER, Role.SELLER, Role.ADMIN),
   mediaController.createPrivatePresign,
 );
+router.post(
+  "/complete",
+  authorize(Role.CUSTOMER, Role.SELLER, Role.ADMIN),
+  mediaController.completeUpload,
+);
 router.delete(
   "/assets",
   authorize(Role.CUSTOMER, Role.SELLER, Role.ADMIN),

@@ -29,6 +29,7 @@
  *       - { in: query, name: minPrice, description: Integer paisa, schema: { type: integer, minimum: 0 } }
  *       - { in: query, name: maxPrice, description: Integer paisa, schema: { type: integer, minimum: 0 } }
  *       - { in: query, name: verificationLevel, schema: { type: integer, minimum: 0, maximum: 4 } }
+ *       - { in: query, name: availableToday, schema: { type: boolean, default: true } }
  *       - { in: query, name: sort, schema: { type: string, enum: [newest, price_asc, price_desc, rating] } }
  *       - { in: query, name: page, schema: { type: integer, minimum: 1 } }
  *       - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
@@ -42,7 +43,19 @@
  *       - { in: path, name: slug, required: true, schema: { type: string } }
  *     responses:
  *       200: { description: Product detail }
+ *       409: { description: Slug belongs to more than one seller; use the seller-scoped URL }
  *       404: { description: Product not found }
+ * /products/{sellerSlug}/{productSlug}:
+ *   get:
+ *     tags: [Catalog]
+ *     summary: Get a product using its canonical seller-scoped URL
+ *     security: []
+ *     parameters:
+ *       - { in: path, name: sellerSlug, required: true, schema: { type: string } }
+ *       - { in: path, name: productSlug, required: true, schema: { type: string } }
+ *     responses:
+ *       200: { description: Product detail with purchasable lots }
+ *       404: { description: Product or approved seller not found }
  * /sellers/{slug}:
  *   get:
  *     tags: [Catalog]

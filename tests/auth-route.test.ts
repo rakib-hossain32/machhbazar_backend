@@ -45,4 +45,22 @@ describe("auth profile routes", () => {
     assert.equal(body.success, false);
     assert.equal(body.error.code, "UNAUTHENTICATED");
   });
+
+  it("registers seller product routes behind seller authentication", async () => {
+    const response = await fetch(`${baseUrl}/api/v1/seller/products`);
+    const body = await response.json();
+
+    assert.equal(response.status, 401);
+    assert.equal(body.success, false);
+    assert.equal(body.error.code, "UNAUTHENTICATED");
+  });
+
+  it("validates public product query parameters", async () => {
+    const response = await fetch(`${baseUrl}/api/v1/products?page=0`);
+    const body = await response.json();
+
+    assert.equal(response.status, 400);
+    assert.equal(body.success, false);
+    assert.equal(body.error.code, "VALIDATION_ERROR");
+  });
 });

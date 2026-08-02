@@ -10,12 +10,13 @@
  *         application/json:
  *           schema:
  *             type: object
- *             required: [purpose, resourceType, originalExtension]
+ *             required: [purpose, resourceType, mimeType, bytes]
  *             properties:
- *               purpose: { type: string, enum: [product, review, trace, kyc, dispute] }
+ *               purpose: { type: string, enum: [profile, product, review, trace, kyc, dispute] }
  *               resourceType: { type: string, enum: [image, video, raw] }
- *               originalExtension: { type: string, enum: [jpg, jpeg, png, webp, avif, pdf, mp4] }
- *     responses: { 200: { description: Cloudinary signature and owner-scoped asset key } }
+ *               mimeType: { type: string, enum: [image/jpeg, image/png, image/webp, video/mp4, application/pdf] }
+ *               bytes: { type: integer, minimum: 1 }
+ *     responses: { 200: { description: Cloudinary signature and pending owner-scoped asset } }
  * /uploads/private-intent:
  *   post:
  *     tags: [Uploads]
@@ -26,12 +27,30 @@
  *         application/json:
  *           schema:
  *             type: object
- *             required: [purpose, resourceType, originalExtension]
+ *             required: [purpose, resourceType, mimeType, bytes]
  *             properties:
  *               purpose: { type: string, enum: [kyc, dispute] }
  *               resourceType: { type: string, enum: [image, video, raw] }
- *               originalExtension: { type: string, enum: [jpg, jpeg, png, webp, avif, pdf, mp4] }
+ *               mimeType: { type: string, enum: [image/jpeg, image/png, image/webp, video/mp4, application/pdf] }
+ *               bytes: { type: integer, minimum: 1 }
  *     responses: { 200: { description: Private upload intent } }
+ * /uploads/complete:
+ *   post:
+ *     tags: [Uploads]
+ *     summary: Verify a direct Cloudinary upload before it can be attached
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [publicId]
+ *             properties:
+ *               publicId: { type: string }
+ *     responses:
+ *       200: { description: Upload verified against its signed authorization }
+ *       404: { description: Pending upload not found or expired }
+ *       422: { description: Cloudinary resource failed verification }
  * /uploads/assets:
  *   delete:
  *     tags: [Uploads]

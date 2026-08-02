@@ -46,10 +46,13 @@
  *             minProperties: 1
  *             properties:
  *               name: { type: string, minLength: 2, maxLength: 100 }
- *               image: { type: string, format: uri }
+ *               imagePublicId:
+ *                 type: string
+ *                 description: Verified profile upload public ID returned by /uploads/complete
  *     responses:
  *       200: { description: Profile updated }
  *       401: { description: Authentication required }
+ *       422: { description: Profile image is not verified or owned by the user }
  * /auth/refresh-token:
  *   post:
  *     tags: [Authentication]

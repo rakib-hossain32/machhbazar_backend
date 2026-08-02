@@ -13,7 +13,8 @@ import {
   deriveParentOrderStatus,
 } from "../../shared/utils/state-machine";
 import type { IRequestUser } from "../auth/auth.type";
-import { FishLot, Product } from "../catalog/catalog.model";
+import { FishLot } from "../catalog/catalog.model";
+import { Product } from "../product/product.model";
 import { DeliverySlot } from "../delivery/delivery.model";
 import { Order, Refund, SellerOrder } from "../order/order.model";
 import { sellerService } from "../seller/seller.service";

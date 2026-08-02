@@ -51,6 +51,9 @@ export const auth = betterAuth({
       },
     },
   },
+  account: {
+    encryptOAuthTokens: true,
+  },
   emailVerification: {
     sendOnSignUp: true,
     sendOnSignIn: true,

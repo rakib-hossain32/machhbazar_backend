@@ -6,7 +6,7 @@ import { getPagination } from "../../shared/utils/pagination";
 import { makePublicNumber } from "../../shared/utils/domain";
 import type { IRequestUser } from "../auth/auth.type";
 import { Role } from "../auth/auth.constants";
-import { Product } from "../catalog/catalog.model";
+import { Product } from "../product/product.model";
 import { Order, Refund, SellerOrder } from "../order/order.model";
 import { SellerProfile } from "../seller/seller.model";
 import { sellerService } from "../seller/seller.service";

@@ -16,8 +16,8 @@ const cartItemSchema = new Schema(
 );
 const cartSchema = new Schema(
   {
-    userId: { type: Schema.Types.ObjectId, sparse: true, index: true },
-    sessionId: { type: String, sparse: true, index: true },
+    userId: Schema.Types.ObjectId,
+    sessionId: String,
     currency: { type: String, enum: ["BDT"], default: "BDT" },
     items: { type: [cartItemSchema], default: [] },
     expiresAt: Date,
@@ -26,12 +26,23 @@ const cartSchema = new Schema(
 );
 cartSchema.index(
   { userId: 1 },
-  { unique: true, partialFilterExpression: { userId: { $type: "objectId" } } },
+  {
+    name: "cart_user_unique",
+    unique: true,
+    partialFilterExpression: { userId: { $type: "objectId" } },
+  },
 );
 cartSchema.index(
   { sessionId: 1 },
-  { unique: true, partialFilterExpression: { sessionId: { $type: "string" } } },
+  {
+    name: "cart_session_unique",
+    unique: true,
+    partialFilterExpression: { sessionId: { $type: "string" } },
+  },
 );
-cartSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+cartSchema.index(
+  { expiresAt: 1 },
+  { name: "cart_expiry_ttl", expireAfterSeconds: 0 },
+);
 
 export const Cart = mongoose.models.Cart || mongoose.model("Cart", cartSchema);

@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { ErrorCode } from "../../shared/constants/error-codes";
 import { AppError } from "../../shared/errors/app-error";
 import type { IRequestUser } from "../auth/auth.type";
-import { FishLot, Product } from "../catalog/catalog.model";
+import { FishLot } from "../catalog/catalog.model";
+import { Product } from "../product/product.model";
 import { Cart } from "./cart.model";
 
 type CartIdentity = { user: IRequestUser; sessionId?: string };

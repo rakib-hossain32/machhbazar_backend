@@ -53,8 +53,12 @@
  *     tags: [Seller Products]
  *     summary: List owned products
  *     parameters:
- *       - { in: query, name: status, schema: { type: string } }
- *     responses: { 200: { description: Owned products } }
+ *       - { in: query, name: status, schema: { type: string, enum: [draft, pending, active, paused, rejected, archived] } }
+ *       - { in: query, name: q, schema: { type: string, maxLength: 100 } }
+ *       - { in: query, name: sort, schema: { type: string, enum: [newest, oldest, title, price_asc, price_desc] } }
+ *       - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+ *       - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
+ *     responses: { 200: { description: Paginated owned products } }
  *   post:
  *     tags: [Seller Products]
  *     summary: Create owned product as draft
@@ -67,6 +71,14 @@
  *       201: { description: Product draft created }
  *       422: { description: Category/species relationship or weight step invalid }
  * /seller/products/{id}:
+ *   get:
+ *     tags: [Seller Products]
+ *     summary: Get one owned product
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ObjectId' } }
+ *     responses:
+ *       200: { description: Owned product }
+ *       404: { description: Product is not owned by this seller }
  *   patch:
  *     tags: [Seller Products]
  *     summary: Edit owned draft, rejected, or paused product

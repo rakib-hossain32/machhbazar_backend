@@ -41,12 +41,12 @@ const productBaseSchema = z.object({
     .optional(),
   descriptionBn: z.string().trim().min(10).max(5000),
   descriptionEn: z.string().trim().max(5000).optional(),
-  images: z.array(imageSchema).max(12).default([]),
+  images: z.array(imageSchema).max(12),
   basePricePerKgPaisa: positiveInteger,
   minOrderGram: positiveInteger,
   orderStepGram: positiveInteger,
   variants: z.array(variantSchema).min(1).max(20),
-  tags: z.array(z.string().trim().min(1).max(50)).max(30).default([]),
+  tags: z.array(z.string().trim().min(1).max(50)).max(30),
 });
 
 const validateProductInvariants = (
@@ -82,9 +82,15 @@ const validateProductInvariants = (
   }
 };
 
-export const productCreateSchema = productBaseSchema.superRefine(
-  validateProductInvariants,
-);
+export const productCreateSchema = productBaseSchema
+  .extend({
+    images: z.array(imageSchema).max(12).default([]),
+    tags: z
+      .array(z.string().trim().min(1).max(50))
+      .max(30)
+      .default([]),
+  })
+  .superRefine(validateProductInvariants);
 
 export const productUpdateSchema = productBaseSchema
   .omit({ speciesId: true, categoryId: true })
@@ -130,7 +136,7 @@ export const publicProductQuerySchema = z
     availableToday: z
       .enum(["true", "false"])
       .transform((value) => value === "true")
-      .default("true"),
+      .default(true),
     sort: z
       .enum(["newest", "price_asc", "price_desc", "rating"])
       .default("newest"),

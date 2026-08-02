@@ -9,6 +9,7 @@ export type AuthUser = {
   name: string;
   email: string;
   image?: string;
+  imagePublicId?: string;
   status?: string;
   isDeleted?: boolean;
   emailVerified?: boolean;

@@ -4,6 +4,7 @@ import { catchAsync } from "../../shared/utils/catch-async";
 import { sendResponse } from "../../shared/utils/send-response";
 import { mediaService } from "./media.service";
 import {
+  mediaUploadCompleteSchema,
   mediaUploadDeleteSchema,
   mediaUploadPresignSchema,
 } from "./media.type";
@@ -29,6 +30,18 @@ const createPrivatePresign = catchAsync(async (req: Request, res: Response) => {
   sendResponse(res, { status: status.OK, success: true, message: "Private upload intent created", data: result });
 });
 
+const completeUpload = catchAsync(async (req: Request, res: Response) => {
+  const payload = mediaUploadCompleteSchema.parse(req.body);
+  const result = await mediaService.completeMediaUpload(req.user.id, payload);
+
+  sendResponse(res, {
+    status: status.OK,
+    success: true,
+    message: "Upload verified",
+    data: result,
+  });
+});
+
 const deleteUploads = catchAsync(async (req: Request, res: Response) => {
   const payload = mediaUploadDeleteSchema.parse(req.body);
   const result = await mediaService.deleteMediaUploads(req.user.id, payload);
@@ -44,5 +57,6 @@ const deleteUploads = catchAsync(async (req: Request, res: Response) => {
 export const mediaController = {
   createPresign,
   createPrivatePresign,
+  completeUpload,
   deleteUploads,
 };

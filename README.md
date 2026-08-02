@@ -57,10 +57,25 @@ Base URL: `/api/v1`
 | Customer order | `/orders`, `/orders/:orderNo`, `/orders/:orderNo/invoice` |
 | Seller | `/seller/application`, `/seller/products`, `/seller/lots`, `/seller/orders`, `/seller/analytics` |
 | Trust recovery | `/reviews`, `/disputes`, `/refunds` |
-| Delivery/media | `/delivery/zones`, `/delivery/slots`, `/uploads/signature`, `/uploads/private-intent` |
+| Delivery/media | `/delivery/zones`, `/delivery/slots`, `/uploads/signature`, `/uploads/complete`, `/uploads/private-intent` |
 | Admin | `/admin/dashboard`, seller/product moderation, users, orders, disputes, refunds, catalog, delivery, audit logs |
 | Provider webhook | `/webhooks/payments/mock` |
 | Health | `/health` |
+
+## Authentication collections
+
+Better Auth deliberately owns four separate MongoDB collections. They are not
+duplicate user tables:
+
+- `user` is the canonical identity and profile record.
+- `account` links credentials and OAuth providers (for example Google) to a user.
+- `session` stores independently revocable login sessions and expiry state.
+- `verification` stores short-lived OTP and verification challenges.
+
+MachhBazar does not create a second domain user collection. The `media_assets`
+collection is an application-owned upload ledger used for signed Cloudinary
+authorization, server-side verification, ownership, attachment, and orphan
+cleanup; image bytes are never stored in MongoDB.
 
 `POST /checkout/place-order` requires an `Idempotency-Key` header. Guest cart clients retain the `X-Cart-Session-Id` returned by the API. Mock payment webhooks require `X-Webhook-Signature`, an HMAC-SHA256 of:
 

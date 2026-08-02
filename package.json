@@ -12,6 +12,7 @@
     "test": "tsx --test tests/**/*.test.ts",
     "check": "pnpm lint && pnpm build && pnpm test",
     "migrate:customer-role": "tsx scripts/migrate-customer-role.ts",
+    "migrate:profile-images": "tsx scripts/migrate-profile-images.ts",
     "db:indexes": "tsx scripts/sync-indexes.ts",
     "start": "node dist/server.js"
   },

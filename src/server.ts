@@ -2,12 +2,17 @@ import { Server } from "http";
 import { app } from "./app";
 import { envVars } from "./config/env";
 import { mongoose } from "./database/mongoose";
+import {
+  startMediaMaintenanceJob,
+  stopMediaMaintenanceJob,
+} from "./jobs/media-maintenance.job";
 
 let server: Server | null = null;
 
 const bootstrap = async () => {
   try {
 await mongoose();
+    startMediaMaintenanceJob();
     server = app.listen(envVars.PORT, () => {
       console.log(`Server is running on http://localhost:${envVars.PORT}`);
     });
@@ -17,6 +22,7 @@ await mongoose();
 };
 
 process.on("SIGTERM", () => {
+  stopMediaMaintenanceJob();
   console.log("SIGTERM signal received: closing HTTP server");
   if (server) {
     server.close(() => {
@@ -28,6 +34,7 @@ process.on("SIGTERM", () => {
 });
 
 process.on("SIGINT", () => {
+  stopMediaMaintenanceJob();
   console.log("SIGINT signal received: closing HTTP server");
   if (server) {
     server.close(() => {
